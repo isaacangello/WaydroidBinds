@@ -97,11 +97,16 @@ mount | grep "$WAYDROID_MEDIA" | sed "s|.*on ||" | sed "s| type.*||" || true
 
 # ---------- Persistência via config + systemd drop-in ----------
 
-# 1. Copia o helper de boot para o local de sistema (o drop-in aponta pra lá)
-install -d -m 755 "$SHARE_DIR"
-if [ -f "$SCRIPT_DIR/apply-binds.sh" ]; then
-    install -m 755 "$SCRIPT_DIR/apply-binds.sh" "$SHARE_DIR/apply-binds.sh"
+# 1. Helper de boot: preferimos o arquivo empacotado (dono = pacman);
+#    sem pacote instalado (repo), usamos o ao lado deste script.
+#    NUNCA copiamos para /usr/share — isso criaria arquivo sem dono de
+#    pacote e o pacman recusaria a instalação/upgrade depois.
+if [ -f "$SHARE_DIR/apply-binds.sh" ]; then
+    BOOT_HELPER="$SHARE_DIR/apply-binds.sh"
+else
+    BOOT_HELPER="$SCRIPT_DIR/apply-binds.sh"
 fi
+echo "Helper de boot: $BOOT_HELPER"
 
 # 2. Grava a seleção do usuário na config (preservando outros usuários)
 SELECTED_CSV="$(IFS=,; echo "${SELECTED[*]}")"
@@ -115,11 +120,11 @@ echo "Persistência registrada em $CONF ($REAL_USER: ${SELECTED_CSV})"
 
 # 3. Instala o drop-in systemd (reaplica a cada início do container)
 mkdir -p "$DROPIN_DIR"
-cat > "$DROPIN" <<'EOF'
+cat > "$DROPIN" <<EOF
 # Gerado por waydroid-binds — reaplica os binds a cada início do container.
 # Não edite: este arquivo é reescrito por setup-waydroid-binds.sh.
 [Service]
-ExecStartPost=/usr/share/waydroid-binds/apply-binds.sh
+ExecStartPost=$BOOT_HELPER
 EOF
 systemctl daemon-reload
 echo "Drop-in systemd instalado: $DROPIN"

@@ -1,25 +1,33 @@
 # Waydroid Shared Folders
 
-Bind mounts entre o host Linux e o Android (Waydroid) usando o método oficial da documentação, com GUI e firewall auto-config.
+Aplicativo Linux para compartilhar pastas do host com o Android no Waydroid por bind mounts. Inclui uma interface gráfica em PySide6, ferramentas de diagnóstico de rede e configuração de firewall.
 
 ## Instalação
 
-Distribuição via empacotamento (gera `.deb`, `.rpm`, `.pkg.tar.zst` e `.flatpak` na CI):
+As releases publicadas no GitHub produzem pacotes `.deb`, `.rpm` e `.pkg.tar.zst` quando uma tag `v*` é enviada. A publicação no AUR também é feita pelo workflow quando o segredo de acesso ao AUR está configurado. O workflow atual **não gera pacote Flatpak**.
+
+Para construir localmente:
 
 ```bash
-# Debian/Ubuntu (na pasta do repo)
+# Debian/Ubuntu (na raiz do repositório)
 cp -r packaging/debian debian && dpkg-buildpackage -b -us -uc
 
-# Arch
+# Arch Linux
 makepkg -f -p packaging/arch/PKGBUILD
 
-# Roda direto do repositório (sem instalar)
+# Executar diretamente do repositório
 ./waydroid-binds-gui
 ```
 
-Depois de instalar, execute `waydroid-binds-gui` para abrir o painel.
+Após instalar um pacote, execute `waydroid-binds-gui` para abrir o painel.
 
-## Mapeamento
+## Requisitos
+
+- [Waydroid](https://waydro.id/) instalado e inicializado para o usuário que usará os binds.
+- Python 3 e PySide6 para executar a interface gráfica.
+- `pkexec` ou `sudo` para as operações privilegiadas de montagem e firewall.
+
+## Pastas compartilhadas
 
 | Host | Android |
 |---|---|
@@ -29,86 +37,61 @@ Depois de instalar, execute `waydroid-binds-gui` para abrir o painel.
 | `~/videos` | `/sdcard/Movies` |
 | `~/Waydroid/WhatsApp` | `/sdcard/Android/media/com.whatsapp/WhatsApp/Media` |
 
-## Requisitos
-
-- [Waydroid](https://waydro.id/) instalado e funcionando
-- `pkexec` ou `sudo` (para mounts como root)
-
-## Uso
+Ative todos os binds ou selecione apenas alguns pelo nome:
 
 ```bash
-# Ativar binds (pede senha via pkexec)
 pkexec ./setup-waydroid-binds.sh
-
-# Ativar apenas alguns binds (Downloads, Documentos, Imagens, videos, WhatsApp)
 pkexec ./setup-waydroid-binds.sh Downloads Imagens
-
-# Reverter binds
 pkexec ./revert-waydroid-binds.sh
-
-# Copiar mídias existentes do WhatsApp para a pasta compartilhada
 pkexec ./copy-existing-media.sh
+```
 
-# Detectar e configurar firewall (firewalld/UFW/nftables/iptables) para o Waydroid navegar
-pkexec ./setup-waydroid-firewall.sh
+O script cria as pastas de origem que faltarem e aplica `chmod 777` nelas para permitir escrita pelos aplicativos Android. Isso concede acesso de escrita a todos os usuários locais; revise essa escolha se o computador tiver múltiplos usuários não confiáveis.
 
-# Diagnóstico (não altera nada)
+## Persistência
+
+Os binds selecionados são registrados em `/etc/waydroid-binds.conf`, com uma entrada por usuário (`usuario:Downloads,Imagens,...`). Um drop-in do `systemd` em `/etc/systemd/system/waydroid-container.service.d/` executa `apply-binds.sh` a cada início do container. O caminho da home de cada usuário é resolvido com `getent` em cada execução. A reversão remove a configuração do usuário atual e mantém as entradas de outros usuários.
+
+A persistência do firewall usa um drop-in separado, que executa `setup-waydroid-firewall.sh boot`. Esses mecanismos não dependem de editar o hook distribuído pelo pacote Waydroid; blocos legados do projeto são removidos durante aplicação ou reversão.
+
+## Rede e firewall
+
+Verifique primeiro o estado atual; para aplicar ou reverter a configuração, use:
+
+```bash
 pkexec ./setup-waydroid-firewall.sh check
-
-# Desfazer configuração de firewall
+pkexec ./setup-waydroid-firewall.sh
 pkexec ./setup-waydroid-firewall.sh revert
 ```
 
-Os binds e as regras de firewall são automaticamente restaurados **a cada início do container** — sem tocar em nenhum arquivo do Waydroid:
+O script detecta `firewalld`, UFW, `nftables` ou `iptables`, habilita o encaminhamento IPv4, configura regras de forwarding/NAT e reinstala a configuração no início do container. **A aplicação pode alterar configurações globais do host:** define a política `iptables FORWARD` como `ACCEPT` e, com `firewalld`, adiciona `waydroid0` à zona `trusted`. Revise as regras existentes e o efeito sobre a segurança da máquina antes de aplicar. O modo `check` apenas diagnostica e não altera as regras.
 
-- `/etc/waydroid-binds.conf`: seleção de binds por usuário (`usuario:Downloads,Imagens,...`)
-- Drop-ins systemd em `/etc/systemd/system/waydroid-container.service.d/` (`ExecStartPost` → `apply-binds.sh` e `setup-waydroid-firewall.sh boot`)
-- A home de cada usuário é resolvida por `getent` a cada boot (migração de home não quebra nada; multi-usuário suportado)
-- Mecanismo imune a atualizações do pacote Waydroid (diferente do hook legado em `/usr/bin/waydroid-startup-scripts`, que é removido automaticamente na primeira aplicação)
+## Interface gráfica
 
-## GUI
-
-`waydroid-binds-gui` (PySide6) reúne tudo num painel:
-
-- **Pastas compartilhadas**: aplica/reverte os binds seletivamente (checkbox por pasta)
-- **Rede / Firewall**: diagnóstico em tempo real (forwarding, zona do firewalld, conectividade) e botão Aplicar/Reparar
-- **Mídia do WhatsApp**: copia mídias que existiam antes do bind
+O painel `waydroid-binds-gui` tem quatro abas: Pastas compartilhadas, Rede / Firewall, Mídia do WhatsApp e Status. As operações privilegiadas solicitam autenticação por `pkexec`.
 
 ```bash
-./waydroid-binds-gui              # abrir a GUI
-./waydroid-binds-gui --dry-run    # modo de teste: não executa comandos
+./waydroid-binds-gui              # abrir a interface
+./waydroid-binds-gui --dry-run    # simular comandos sem executá-los
 ```
 
-As ações privilegiadas (mount, firewall) pedem senha via `pkexec`.
+O repositório contém fontes de tradução pt-BR e inglês, mas a compilação e inclusão dos arquivos Qt `.qm` ainda não estão integradas ao empacotamento; consulte `PLAN_I18N.md` para o estado dessa pendência.
 
 ## Scripts
 
 | Script | Função |
 |---|---|
-| `setup-waydroid-binds.sh` | Aplica todos os bind mounts e adiciona persistência |
-| `revert-waydroid-binds.sh` | Desmonta todos os binds e remove persistência |
-| `copy-existing-media.sh` | Copia mídias já existentes no WhatsApp para a pasta compartilhada |
-| `setup-waydroid-firewall.sh` | Detecta e configura firewall para o Waydroid ter internet persistente (IP forwarding, NAT e forwarding rules) |
+| `setup-waydroid-binds.sh` | Aplica os binds selecionados e configura persistência por usuário. |
+| `apply-binds.sh` | Reaplica os binds registrados quando o container inicia. |
+| `revert-waydroid-binds.sh` | Desmonta os binds do usuário atual e remove sua configuração persistente. |
+| `copy-existing-media.sh` | Copia mídias existentes do WhatsApp para a pasta compartilhada. |
+| `setup-waydroid-firewall.sh` | Diagnostica, configura, reaplica no início do container ou reverte regras de rede. |
 
-## Firewall
+## Desenvolvimento
 
-O `setup-waydroid-firewall.sh` detecta automaticamente o firewall ativo (**firewalld > UFW > nftables > iptables puro**) e aplica a configuração necessária para o Waydroid navegar:
-
-- `net.ipv4.ip_forward=1` persistido em `/etc/sysctl.d/99-waydroid.conf`
-- firewalld: interface `waydroid0` movida para a zona `trusted` (permanente)
-- UFW: libera DNS (53), DHCP (67) e forwarding em `waydroid0`
-- iptables/nftables: `iptables -P FORWARD ACCEPT` + ACCEPT `-i/-o waydroid0` + MASQUERADE
-- Restaura a rota default dentro do container a cada boot (via drop-in systemd)
-
-> **Sintoma comum:** WhatsApp não envia mensagens mas às vezes navega. Causa típica: Docker deixa `FORWARD DROP` e só aceita conexões já estabelecidas — pacotes novos do container são descartados. O script resolve adicionando ACCEPT para `waydroid0`.
-
-```bash
-pkexec ./setup-waydroid-firewall.sh         # detecta e configura
-pkexec ./setup-waydroid-firewall.sh check   # diagnóstico (não altera nada)
-pkexec ./setup-waydroid-firewall.sh revert  # desfaz
-```
+O workflow de CI executa ShellCheck, Ruff, compilação dos módulos Python, Actionlint e um smoke test da GUI em modo offscreen. O workflow de release empacota os formatos listados acima para tags `v*`.
 
 ## Referência
 
-- [Documentação oficial Waydroid - Shared Folder](https://docs.waydro.id/faq/setting-up-a-shared-folder)
-- Comando base: `sudo mount --bind <source> ~/.local/share/waydroid/data/media/0/<target>`
+- [Documentação oficial do Waydroid — Shared Folder](https://docs.waydro.id/faq/setting-up-a-shared-folder)
+- Método base: `mount --bind <origem> <destino>` na pasta de mídia do Waydroid do usuário.

@@ -133,11 +133,13 @@ setup_iptables() {
     if command -v iptables-save >/dev/null 2>&1; then
         mkdir -p /etc/iptables
         iptables-save > /etc/iptables/iptables.rules 2>/dev/null || true
-        if systemctl list-unit-files 2>/dev/null | grep -q '^iptables.service'; then
+        local unit_files
+        unit_files=$(systemctl list-unit-files 2>/dev/null || true)
+        if grep -q '^iptables.service' <<< "$unit_files"; then
             systemctl enable iptables.service >/dev/null 2>&1 || true
             ok "Regras salvas em /etc/iptables/iptables.rules e serviço iptables habilitado"
         else
-            ok "Regras salvas em /etc/iptables/iptables.rules (persistência via hook)"
+            ok "Regras salvas em /etc/iptables/iptables.rules (persistência via drop-in)"
         fi
     fi
 }
@@ -145,20 +147,25 @@ setup_iptables() {
 # Persistência via systemd drop-in (sobrevive a updates do pacote waydroid,
 # ao contrário da injeção de blocos em waydroid-startup-scripts).
 install_boot_persistence() {
-    # Copia este script para o local de sistema (o drop-in aponta pra lá)
-    install -d -m 755 "$SHARE_DIR"
-    install -m 755 "$(readlink -f "$0")" "$SHARE_DIR/setup-waydroid-firewall.sh"
+    # Preferimos o arquivo empacotado (dono = pacman); sem pacote (repo),
+    # usamos o caminho deste script. NUNCA copiamos para /usr/share — isso
+    # criaria arquivo sem dono de pacote e o pacman recusaria upgrades.
+    if [ -f "$SHARE_DIR/setup-waydroid-firewall.sh" ]; then
+        FW_SCRIPT="$SHARE_DIR/setup-waydroid-firewall.sh"
+    else
+        FW_SCRIPT="$(readlink -f "$0")"
+    fi
 
     mkdir -p "$DROPIN_DIR"
-    cat > "$DROPIN" <<'EOF'
+    cat > "$DROPIN" <<EOF
 # Gerado por setup-waydroid-firewall.sh — reaplica as regras a cada início
 # do container. O prefixo '-' evita falhar o serviço se algo der errado.
 # Não edite: este arquivo é reescrito pelo setup-waydroid-firewall.sh.
 [Service]
-ExecStartPost=-/usr/share/waydroid-binds/setup-waydroid-firewall.sh boot
+ExecStartPost=-$FW_SCRIPT boot
 EOF
     systemctl daemon-reload
-    ok "Persistência instalada: $DROPIN (ExecStartPost → boot)"
+    ok "Persistência instalada: $DROPIN (helper: $FW_SCRIPT)"
 }
 
 remove_boot_persistence() {

@@ -1,77 +1,32 @@
-# Waydroid Shared Folders - Checkpoint
+# Waydroid Shared Folders — checkpoint
 
-## Status Atual (2026-08-01)
+## Estado do projeto (revisado em 2026-12-07)
 
-### ✅ v1.3.0 — GUI + Empacotamento (novo)
-- **GUI PySide6** (`gui/`, launcher `waydroid-binds-gui`):
-  - Abas: Pastas compartilhadas (binds seletivos), Rede/Firewall (diagnóstico tempo real) e Mídia do WhatsApp
-  - Smoke test offscreen OK; `--dry-run` para testes
-- **Empacotamento**: `packaging/{debian,rpm,arch,flatpak}` (versão 1.3.0)
-- **GitHub Actions**: `ci.yml` (shellcheck/ruff/py_compile/smoke) + `release.yml` (deb/rpm/pacman/flatpak + GitHub Release)
-- Verificado: `shellcheck` limpo nos 4 scripts + launcher, `ruff check/format` limpo no `gui/`, `python3 -m py_compile gui/*.py` OK
-- Scripts:
-  - `setup-waydroid-binds.sh [nome...]` agora aceita seleção seletiva de binds
-  - `setup-waydroid-firewall.sh status` → saída KEY=VALUE para a GUI
-  - `copy-existing-media.sh` detecta o usuário real (PKEXEC_UID/SUDO_USER)
+A versão mais recente registrada no `CHANGELOG.md` é `v1.6.0` (2026-11-16). O projeto é um aplicativo Linux em PySide6 e um conjunto de scripts para bind mounts, cópia de mídias e configuração de rede do Waydroid.
 
-### 🚀 Flathub — preparado (pendente: submeter)
-- App ID: **`io.github.isaacangello.waydroidbinds`** (runtime 6.11 + `io.qt.PySide.BaseApp`)
-- Arquivos prontos: `metainfo.xml`, `LICENSE` (GPL-3.0), screenshots em `docs/screenshots/`, `.desktop`/`.svg` renomeados
-- Manifest de dev (fonte local) e de submissão (`*.flathub.yml`, tarball v1.3.0 + `x-checker-data`)
-- Flatpak `bind_status` lê mounts do host via `flatpak-spawn --host mount`
-- **Falta (manual, você)**: criar release/tag `v1.3.0`, preencher `sha256: REPLACE_ME`, e abrir o PR no `flathub/flathub` (a política proíbe PR por IA) — instruções em `packaging/flatpak/README.md`
+## Funcionalidades atuais
 
-### ✅ Internet / Firewall (v1.2.0)
-- Firewall detectado: **firewalld** (backend nf_tables)
-- `waydroid0` na zona **trusted** (permanente)
-- `iptables -P FORWARD ACCEPT` + ACCEPT `-i/-o waydroid0` + MASQUERADE aplicados
-- `net.ipv4.ip_forward=1` persistido em `/etc/sysctl.d/99-waydroid.conf`
-- **Causa raiz do WhatsApp não enviar**: Docker deixa `FORWARD DROP` e o `DOCKER-CT` só aceita conexões já estabelecidas — pacotes novos do container eram descartados
-- Verificado: ping 8.8.8.8 OK, DNS OK, conexões novas TCP para Google e WhatsApp/Facebook estabelecendo normalmente
+- GUI com quatro abas: Pastas compartilhadas, Rede / Firewall, Mídia do WhatsApp e Status; inclui `--dry-run`.
+- Os cinco binds podem ser aplicados em conjunto ou selecionados individualmente:
 
-### ✅ Binds Ativos
+| Host | Android |
+|---|---|
+| `~/Downloads` | `/sdcard/Download` |
+| `~/Documentos` | `/sdcard/Documents` |
+| `~/Imagens` | `/sdcard/Pictures` |
+| `~/videos` | `/sdcard/Movies` |
+| `~/Waydroid/WhatsApp` | `/sdcard/Android/media/com.whatsapp/WhatsApp/Media` |
 
-| Host | Android | Status |
-|---|---|---|
-| `~/Downloads` | `/sdcard/Download` | ✅ |
-| `~/Documentos` | `/sdcard/Documents` | ✅ |
-| `~/Imagens` | `/sdcard/Pictures` | ✅ |
-| `~/videos` | `/sdcard/Movies` | ✅ |
-| `~/Waydroid/WhatsApp` | `/sdcard/Android/media/com.whatsapp/WhatsApp/Media` | ✅ |
+- A configuração persistente dos binds fica em `/etc/waydroid-binds.conf`, com uma entrada por usuário. `apply-binds.sh` resolve as homes via `getent` e reaplica os mounts por meio de um drop-in `ExecStartPost` do serviço `waydroid-container`.
+- O firewall usa um drop-in independente do `systemd`; o script oferece diagnóstico, aplicação, reversão e o modo `boot` para reaplicar regras.
+- Aplicar os binds executa `chmod 777` nas pastas de origem. A configuração de firewall pode definir a política global `FORWARD` como `ACCEPT` e colocar `waydroid0` na zona `trusted` do `firewalld`; consulte os avisos do README antes de usar.
 
-### ✅ Persistência
-- `/usr/bin/waydroid-startup-scripts` com blocos **antes do `exit`** (Firewall + Shared Folders)
-- 🔧 Corrigido: os blocos adicionados depois do `exit` eram código morto — binds nunca eram restaurados no boot
-- Binds e regras de firewall restaurados automaticamente no startup do container
+## Distribuição e validação automatizada
 
-### ✅ Verificação
-- Conteúdo visível dentro do Android via `waydroid shell ls`
-- Mídias existentes do WhatsApp copiadas (15.570+ imagens)
-- 14 subdiretórios de mídia do WhatsApp funcionando
+- As releases geram `.deb`, `.rpm` e `.pkg.tar.zst` para tags `v*`; o workflow atual não gera Flatpak. A publicação no AUR depende de um segredo configurado no GitHub.
+- A CI contém verificações com ShellCheck, Ruff, `py_compile`, Actionlint e smoke test da GUI em modo offscreen. Isso descreve as verificações configuradas, não uma execução recente nem testes em um sistema Waydroid real.
 
-### ⚠️ Corrigido (v1.1.0)
-- Diretórios `~/Imagens` e `~/Documentos` tinham permissão 755
-- Android Apps não conseguiam escrever (erro ao salvar foto)
-- Agora o script aplica `chmod 777` antes de cada bind
+## Pendências conhecidas
 
-### 📁 Estrutura
-```
-~/WaydroidBinds/
-├── setup-waydroid-binds.sh
-├── revert-waydroid-binds.sh
-├── copy-existing-media.sh
-├── setup-waydroid-firewall.sh
-├── waydroid-binds-gui
-├── gui/                  # GUI PySide6 (+ metainfo/desktop/svg com App ID)
-├── docs/screenshots/     # screenshots p/ Flathub
-├── packaging/            # debian/ rmp/ arch/ flatpak (+ manifest submissão)
-├── LICENSE               # GPL-3.0
-├── .github/workflows/    # CI + Release
-├── README.md
-├── CHANGELOG.md
-└── checkpoint.md
-```
-
-### Método
-- Binds: `sudo mount --bind <source> ~/.local/share/waydroid/data/media/0/<target>`
-- Firewall: `pkexec ./setup-waydroid-firewall.sh` (apply | check | revert)
+- A internacionalização tem catálogos fonte `.ts`, gerenciador Qt e arquivo `.qrc`, mas os arquivos `.qm` e as etapas de compilação/empacotamento não estão presentes no fluxo atual. Detalhes em `PLAN_I18N.md`.
+- A cópia das mídias existentes do WhatsApp deve ser validada com atenção antes de depender dela; a lógica não foi testada durante esta revisão documental.

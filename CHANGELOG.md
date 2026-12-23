@@ -1,5 +1,11 @@
 # Waydroid Shared Folders - Changelog
 
+## v1.6.1 (2026-12-23)
+
+### Corrigido
+- **Conflito de arquivos no pacman ao atualizar** (`waydroid-binds: /usr/share/waydroid-binds/apply-binds.sh exists no sistema de arquivos`): os scripts pararam de auto-copiar arquivos para `/usr/share`. Drop-ins agora referenciam o arquivo empacotado (dono = pacman) e, fora de pacote (repo), o arquivo ao lado do script.
+- Ênfase: instalações de 1.5.0 → 1.6.x exigiam remover manualmente o órfão `/usr/share/waydroid-binds/apply-binds.sh`
+
 ## v1.6.0 (2026-11-16)
 
 ### Adicionado

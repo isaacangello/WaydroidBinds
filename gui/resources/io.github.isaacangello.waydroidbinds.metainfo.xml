@@ -38,19 +38,31 @@
 
   <screenshots>
     <screenshot type="default">
-      <image type="source">https://raw.githubusercontent.com/isaacangello/WaydroidBinds/v1.5.0/docs/screenshots/waydroid-binds-binds.png</image>
+      <image type="source">https://raw.githubusercontent.com/isaacangello/WaydroidBinds/v1.6.1/docs/screenshots/waydroid-binds-binds.png</image>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/isaacangello/WaydroidBinds/v1.5.0/docs/screenshots/waydroid-binds-firewall.png</image>
+      <image type="source">https://raw.githubusercontent.com/isaacangello/WaydroidBinds/v1.6.1/docs/screenshots/waydroid-binds-firewall.png</image>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/isaacangello/WaydroidBinds/v1.5.0/docs/screenshots/waydroid-binds-media.png</image>
+      <image type="source">https://raw.githubusercontent.com/isaacangello/WaydroidBinds/v1.6.1/docs/screenshots/waydroid-binds-media.png</image>
     </screenshot>
   </screenshots>
 
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.6.1" date="2026-12-23">
+      <description>
+        <p>Hotfix: the persistence drop-in no longer copies files into
+        /usr/share — it references the packaged file (or the one next to the
+        script when running from the repo). Fixes pacman "file exists in
+        filesystem" conflicts when upgrading.</p>
+        <p xml:lang="pt_BR">Hotfix: o drop-in de persistência não copia mais
+        arquivos para /usr/share — referencia o arquivo empacotado (ou o ao lado
+        do script, rodando do repo). Corrige o conflito "arquivo existe no
+        sistema de arquivos" no pacman ao atualizar.</p>
+      </description>
+    </release>
     <release version="1.6.0" date="2026-11-16">
       <description>
         <p>Consolidated persistence via systemd drop-in and /etc/waydroid-binds.conf:
